@@ -16,7 +16,7 @@ case "$MODE" in
   *)
     # Idle instead of exiting: an exit would make Upstart respawn us in a loop.
     log "mode '$MODE': nothing to do, idling"
-    trap 'exit 0' TERM INT HUP
+    trap '[ -n "$NAP_PID" ] && kill "$NAP_PID" 2>/dev/null; exit 0' TERM INT HUP
     while :; do nap 3600; done
     ;;
 esac

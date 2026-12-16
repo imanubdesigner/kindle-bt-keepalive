@@ -32,13 +32,13 @@ fail() {
 # Stop the Upstart job first so respawn cannot fight us, then clean up leftovers.
 stop_all() {
   initctl stop "$BTK_JOB_NAME" >/dev/null 2>&1
-  pkill -f "btconnect.sh" 2>/dev/null
-  pkill -f "btkeepalive_wrapper.sh" 2>/dev/null
+  _pids=$(btk_pids)
+  [ -n "$_pids" ] && kill $_pids 2>/dev/null
   _i=0
   while [ "$_i" -lt 5 ] && procs_running; do nap 1; _i=$(( _i + 1 )); done
-  if procs_running; then
-    pkill -9 -f "btconnect.sh" 2>/dev/null
-    pkill -9 -f "btkeepalive_wrapper.sh" 2>/dev/null
+  _pids=$(btk_pids)
+  if [ -n "$_pids" ]; then
+    kill -9 $_pids 2>/dev/null
     nap 1
   fi
   release_lock    # the killed script may not have been able to do it

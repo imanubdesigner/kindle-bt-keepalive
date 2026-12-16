@@ -8,3 +8,9 @@ config.conf
 
 # Release archives
 *.zip
+
+.projectmem/events.jsonl
+.projectmem/watch.pid
+.projectmem/watch.log
+.projectmem/structure.json
+.codegraph/

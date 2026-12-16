@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/imanubdesigner/kindle-bt-keepalive/releases"><img src="https://img.shields.io/badge/Release-v3.0.0-1f6feb?style=for-the-badge&logo=github&logoColor=white" alt="Release"></a>
+  <a href="https://github.com/imanubdesigner/kindle-bt-keepalive/releases"><img src="https://img.shields.io/badge/Release-v3.0.2-1f6feb?style=for-the-badge&logo=github&logoColor=white" alt="Release"></a>
   <img src="https://img.shields.io/badge/Platform-Kindle-24292f?style=for-the-badge&logo=amazon&logoColor=FF9900" alt="Kindle">
   <img src="https://img.shields.io/badge/Bluetooth-Keepalive-238636?style=for-the-badge&logo=bluetooth&logoColor=white" alt="Bluetooth">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-30363d?style=for-the-badge" alt="License"></a>
@@ -59,10 +59,10 @@ Amazon Kindle devices enforce aggressive power-saving policies that routinely se
 - **Real-Time Daemon Monitoring**: The `Current Mode` action reports both active configuration and live daemon execution state.
 - **Dual Operating Modes**:
   - **Reading Mode**: Preserves low-power deep sleep and re-establishes connection immediately upon wakeup or disconnect.
-  - **Always On**: Defers device suspension with a dynamic 15-minute lease renewed every 5 minutes for continuous audio playback.
+  - **Always On**: Defers device suspension with a dynamic 5-minute lease renewed every 60 seconds for continuous audio playback.
   - **Default (Disable)**: Restores vanilla Kindle state cleanly with a single click.
-- **Battery Safety Watchdog**: Automatically releases power deferrals and halts the daemon when battery drops below a configurable threshold (default 20%).
-- **Hardened Process Lifecycle**: Signal traps on `EXIT`, `INT`, and `TERM` prevent orphaned processes; Upstart configuration uses `normal exit 0` to prevent respawn loops.
+- **Battery Safety Watchdog**: Automatically releases power deferrals when battery drops below a configurable threshold (default 20%) while keeping reconnect active, and resumes automatically when charging or once battery recovers to `THRESHOLD + 5%`.
+- **Hardened Process Lifecycle**: Signal traps on `EXIT`, `INT`, `TERM`, and `HUP` prevent orphaned processes; idling in default mode prevents Upstart respawn loops.
 - **Zero-Fork LIPC Matching**: Uses native shell pattern matching on D-Bus/LIPC events to minimize CPU wakeups and preserve battery.
 - **Automated Log Rotation**: Built-in 256 KB size check prevents log overflow on internal storage.
 
@@ -123,8 +123,13 @@ kindle-drive-root/ (/mnt/us/)
 ├── btkeepalive/              ← Core scripts, daemon, and common library
 │   ├── always-on/
 │   ├── bin/
-│   │   ├── common.sh         ← Shared validation, logging, and helpers
-│   │   └── btkeepalive_wrapper.sh
+│   │   ├── btkeepalive_wrapper.sh
+│   │   ├── diagnose.sh
+│   │   ├── paired.sh
+│   │   ├── setmode.sh
+│   │   └── status.sh
+│   ├── lib/
+│   │   └── common.sh         ← Shared validation, logging, and helpers
 │   ├── reading-mode/
 │   └── btkeepalive.conf      ← Configuration file
 ├── extensions/               ← KUAL menu integration
@@ -152,6 +157,9 @@ THRESHOLD=20
 
 # Log file path (auto-created and auto-rotated at 256 KB)
 LOGFILE="/mnt/us/btkeepalive/log/btkeepalive.log"
+
+# Set to 1 to log every Bluetooth LIPC event (useful for diagnostics)
+DEBUG_EVENTS=0
 ```
 
 ---
@@ -168,17 +176,17 @@ flowchart TD
     E -->|"Reading Mode"| F["reading-mode/btconnect.sh"]
     E -->|"Always On Mode"| G["always-on/btconnect.sh"]
     F -->|"LIPC Event Loop"| H["lipc-wait-event btfd"]
-    G -->|"Dynamic deferSuspend (900s)"| P["com.lab126.powerd"]
+    G -->|"Dynamic deferSuspend (300s)"| P["com.lab126.powerd"]
     G -->|"LIPC Event Loop"| H
     H -->|"reconnect() with backoff"| BT["com.lab126.btfd Connect"]
 ```
 
 1. **Trigger & Validation**: Selecting a mode via KUAL or KOReader executes `set_reading.sh` or `set_always_on.sh`, which sources `common.sh`, validates the MAC address, and writes the selection to `config.conf`.
-2. **Service Registration**: The script registers an Upstart service (`/etc/upstart/btkeepalive.conf`) configured with `normal exit 0` to enable clean boot persistence and prevent respawn loops.
+2. **Service Registration**: The script registers an Upstart service (`/etc/upstart/btkeepalive.conf`) for clean boot persistence across reboots.
 3. **Execution & Event Loop**: `btkeepalive_wrapper.sh` initializes the appropriate daemon. The daemon monitors D-Bus/LIPC events (`com.lab126.btfd Disconnect_Result`) using native shell pattern matching and triggers a progressive retry backoff upon disconnection.
 4. **Power Management**:
    - In **Reading Mode**, the device enters deep sleep normally; connection is restored immediately upon wake.
-   - In **Always On**, `deferSuspend 900` is dynamically renewed every 5 minutes and automatically released if battery drops below the configured threshold.
+   - In **Always On**, `deferSuspend 300` is dynamically renewed every 60 seconds, released if battery drops below the configured threshold (while keeping reconnect active), and resumed automatically when charging or at `THRESHOLD + 5%`.
 5. **Clean Restoration**: Selecting **Default (Disable)** halts all processes, releases power deferrals, removes the Upstart job, and restores default Kindle behavior.
 
 ---

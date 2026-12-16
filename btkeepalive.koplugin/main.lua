@@ -22,11 +22,11 @@ function BTKeepalive:addToMainMenu(menu_items)
         sub_item_table = {
             {
                 text = _("Get MAC Address"),
-                callback = function() self:getMACAddress() end,
+                callback = function() BTKeepalive.getMACAddress() end,
             },
             {
                 text = _("Current Mode"),
-                callback = function() self:getCurrentMode() end,
+                callback = function() BTKeepalive.getCurrentMode() end,
             },
             {
                 text = _("Reading Mode"),
@@ -42,7 +42,7 @@ function BTKeepalive:addToMainMenu(menu_items)
             },
             {
                 text = _("Diagnostics"),
-                callback = function() self:showDiagnostics() end,
+                callback = function() BTKeepalive.showDiagnostics() end,
             },
         },
     }
@@ -74,7 +74,7 @@ local function needInstalled(script)
     return false
 end
 
-function BTKeepalive:getMACAddress()
+function BTKeepalive.getMACAddress()
     local script = BASE .. "/bin/paired.sh"
     if not needInstalled(script) then return end
     local out = capture("/bin/sh " .. script)
@@ -89,7 +89,7 @@ function BTKeepalive:getMACAddress()
     })
 end
 
-function BTKeepalive:getCurrentMode()
+function BTKeepalive.getCurrentMode()
     local script = BASE .. "/bin/status.sh"
     if not needInstalled(script) then return end
     local out = capture("/bin/sh " .. script)
@@ -100,22 +100,22 @@ function BTKeepalive:getCurrentMode()
 end
 
 function BTKeepalive:setReadingMode()
-    self:runShell(EXT .. "/set_reading.sh",
+    self.runShell(EXT .. "/set_reading.sh",
         _("Reading Mode enabled\nReconnects after each drop.\nThe Kindle sleeps normally."))
 end
 
 function BTKeepalive:setAlwaysOn()
-    self:runShell(EXT .. "/set_always_on.sh",
+    self.runShell(EXT .. "/set_always_on.sh",
         _("Always On enabled\nKeeps the Kindle awake and\nreconnects after each drop."))
 end
 
 function BTKeepalive:setDefault()
-    self:runShell(EXT .. "/set_default.sh", _("Disabled (default mode)"))
+    self.runShell(EXT .. "/set_default.sh", _("Disabled (default mode)"))
 end
 
 -- Runs a mode switch. Shows a "please wait" box first (the scripts need a few
 -- seconds and os.execute blocks the UI) and reports the real outcome.
-function BTKeepalive:runShell(script, msg)
+function BTKeepalive.runShell(script, msg)
     if not needInstalled(script) then return end
 
     local wait = InfoMessage:new{ text = _("Please wait…") }
@@ -143,7 +143,7 @@ function BTKeepalive:runShell(script, msg)
     UIManager:show(InfoMessage:new{ text = msg, timeout = 4 })
 end
 
-function BTKeepalive:showDiagnostics()
+function BTKeepalive.showDiagnostics()
     local script = BASE .. "/bin/diagnose.sh"
     if not needInstalled(script) then return end
     local out = capture("/bin/sh " .. script)

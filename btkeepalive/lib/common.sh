@@ -5,7 +5,7 @@
 # The caller sets BTK_BASE (normally /mnt/us/btkeepalive) before sourcing this
 # file and may set BTK_TAG to label its log lines.
 
-BTK_VERSION="3.0.1"
+BTK_VERSION="3.0.2"
 BTK_BASE="${BTK_BASE:-/mnt/us/btkeepalive}"
 
 BTK_STATE_FILE="$BTK_BASE/config.conf"       # active mode (written by setmode.sh)
@@ -108,14 +108,16 @@ load_config() {
     CONFIG_ERROR="btkeepalive.conf not found in $BTK_BASE"
     return 1
   fi
-  # A syntax error in a sourced file would abort this whole script: test first.
-  if ! ( . "$BTK_USER_CONF" ) >/dev/null 2>&1; then
+  # Strip CR before sourcing so Windows CRLF blank lines do not fail as commands.
+  _conf_clean=$(tr -d '\r' < "$BTK_USER_CONF")
+  # A syntax error in the config would abort this whole script: test first.
+  if ! ( eval "$_conf_clean" ) >/dev/null 2>&1; then
     CONFIG_ERROR="btkeepalive.conf has a syntax error"
     return 1
   fi
   MAC=""; THRESHOLD=""; LOGFILE=""; DEBUG_EVENTS=""
-  . "$BTK_USER_CONF" 2>/dev/null
-  # Tolerate Windows line endings and stray spaces.
+  eval "$_conf_clean" 2>/dev/null
+  # Tolerate stray spaces and newlines.
   MAC=$(printf '%s' "$MAC" | tr -d '\r\n ')
   THRESHOLD=$(printf '%s' "$THRESHOLD" | tr -d '\r\n ')
   LOGFILE=$(printf '%s' "$LOGFILE" | tr -d '\r\n')
@@ -255,16 +257,21 @@ btk_cleanup() {
 
 # ----------------------------------------------------------------- status ---
 
-# Any btkeepalive process alive? (/proc scan: works without pgrep)
-procs_running() {
+# PIDs of running btkeepalive processes (/proc scan: works without pgrep/pkill).
+btk_pids() {
   for _d in /proc/[0-9]*; do
-    [ "${_d#/proc/}" = "$$" ] && continue
+    _p="${_d#/proc/}"
+    [ "$_p" = "$$" ] && continue
     _c=$(tr '\0' ' ' 2>/dev/null < "$_d/cmdline") || continue
     case "$_c" in
-      *btconnect.sh*|*btkeepalive_wrapper.sh*) return 0 ;;
+      *btconnect.sh*|*btkeepalive_wrapper.sh*) printf '%s ' "$_p" ;;
     esac
   done
-  return 1
+}
+
+# Any btkeepalive process alive?
+procs_running() {
+  [ -n "$(btk_pids)" ]
 }
 
 is_running() {
